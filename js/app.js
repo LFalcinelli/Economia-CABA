@@ -64,8 +64,10 @@ else nodes.forEach(n => n.innerHTML = '<p class="chart-err">No se pudo cargar la
   }
   tabs.forEach(t => t.addEventListener("click", () => { setTab(t.dataset.tab); history.replaceState(null, "", "#" + (t.dataset.tab === "reforma" ? "reforma" : "ciudad")); }));
   document.querySelector(".tabs").addEventListener("keydown", e => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const i = tabs.findIndex(t => t.dataset.tab === current), n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const i = tabs.findIndex(t => t.dataset.tab === current);
+    const n = e.key === "Home" ? tabs[0] : e.key === "End" ? tabs[tabs.length - 1] : tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
     n.click(); n.focus();
   });
   document.addEventListener("click", e => {
@@ -112,13 +114,16 @@ else nodes.forEach(n => n.innerHTML = '<p class="chart-err">No se pudo cargar la
 /* ============ circuito con visualización ============ */
 document.querySelectorAll("[data-circuit]").forEach(box => {
   const ol = box.querySelector(".nodes"), ex = box.querySelector(".explain");
+  // un solo observador por mecanismo: cada etapa reemplaza el gráfico anterior
+  const ro = "ResizeObserver" in window ? new ResizeObserver(es => es.forEach(e => { if (Math.abs((lastW.get(e.target) || 0) - e.target.clientWidth) > 3) draw(e.target); })) : null;
   ol.innerHTML = CIRCUIT.map((c, i) => `<li><button type="button" aria-pressed="${i === 0}" data-i="${i}"><small>0${i + 1}</small>${c.t}</button></li>`).join("");
   const show = i => {
     const c = CIRCUIT[i];
     ex.innerHTML = `<div class="ex-text"><span class="t">${c.k}</span><p><b>${c.t}.</b> ${c.p}</p></div><figure class="ex-fig"><div class="chart mini" data-chart="${c.c}"></div><p class="src">${c.src}</p></figure>`;
     ol.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.i === i)));
     const ch = ex.querySelector(".chart");
-    requestAnimationFrame(() => { draw(ch); ch.classList.add("play"); animateLines(ch); if ("ResizeObserver" in window) new ResizeObserver(() => { if (Math.abs((lastW.get(ch) || 0) - ch.clientWidth) > 3) draw(ch); }).observe(ch); });
+    if (ro) ro.disconnect();
+    requestAnimationFrame(() => { draw(ch); ch.classList.add("play"); animateLines(ch); if (ro) ro.observe(ch); });
   };
   ol.addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(+b.dataset.i); });
   box._show = show;
@@ -169,8 +174,8 @@ const provKey = n => n.startsWith("CIUDAD") ? "CABA" : strip(n);
 const toMap = rows => new Map(rows.map(([l, v]) => [l === "CABA" ? "CABA" : strip(l), {label: l, v}]));
 const AR_IND = {
   hip: {t: "Nuevos deudores hipotecarios, 2025", u: "créditos cada 10.000 adultos", rows: D.hipProv, fmt: v => f1(v), seq: true},
-  autos: {t: "Patentamientos de autos, ene–jul 2026 contra 2023", u: "variación, en %", rows: D.autos, fmt: spc0},
-  motos: {t: "Patentamientos de motos, ene–jul 2026 contra 2023", u: "variación, en %", rows: D.motos, fmt: spc0}
+  autos: {t: "Patentamientos de autos, ene–nov 2026 contra 2023", u: "variación, en %", rows: D.autos, fmt: spc0},
+  motos: {t: "Patentamientos de motos, ene–nov 2026 contra 2023", u: "variación, en %", rows: D.motos, fmt: spc0}
 };
 const BARRIOS = {1: "Retiro, San Nicolás, Puerto Madero, San Telmo, Montserrat y Constitución", 2: "Recoleta", 3: "Balvanera y San Cristóbal", 4: "La Boca, Barracas, Parque Patricios y Nueva Pompeya", 5: "Almagro y Boedo", 6: "Caballito", 7: "Flores y Parque Chacabuco", 8: "Villa Soldati, Villa Riachuelo y Villa Lugano", 9: "Liniers, Mataderos y Parque Avellaneda", 10: "Villa Real, Monte Castro, Versalles, Floresta, Vélez Sarsfield y Villa Luro", 11: "Villa General Mitre, Villa Devoto, Villa del Parque y Villa Santa Rita", 12: "Coghlan, Saavedra, Villa Urquiza y Villa Pueyrredón", 13: "Núñez, Belgrano y Colegiales", 14: "Palermo", 15: "Chacarita, Villa Crespo, La Paternal, Villa Ortúzar, Agronomía y Parque Chas"};
 const ZONA = {2: "N", 13: "N", 14: "N", 4: "S", 8: "S", 9: "S", 10: "S"};
@@ -188,12 +193,12 @@ const CB_IND = {
   ipcf: {t: "Ingreso per cápita familiar, II trim. 2026", u: "pesos por mes, promedio de la zona", fmt: v => "$ " + f0(v)},
   des: {t: "Desocupación, II trim. 2026", u: "% de la población activa, promedio de la zona", fmt: pc1},
   real: {t: "Ingreso del hogar contra la inflación, II trim. 2026", u: "variación real interanual, promedio de la zona", fmt: spc1},
-  alq: {t: "Alquiler de 2 ambientes usado, II trim. 2026", u: "precio publicado por mes, dato de cada comuna", fmt: v => v ? "$ " + f0(v) : "sin registros suficientes"}
+  alq: {t: "Alquiler de 2 ambientes usado, III trim. 2026", u: "precio publicado por mes, dato de cada comuna", fmt: v => v ? "$ " + f0(v) : "sin registros suficientes"}
 };
 
 function mapBase(el, vb) {
   el.innerHTML = "";
-  const svg = d3.select(el).append("svg").attr("viewBox", vb).attr("width", "100%").attr("role", "group").style("height", "auto").style("overflow", "visible");
+  const svg = d3.select(el).append("svg").attr("viewBox", vb).attr("width", "100%").attr("role", "group").attr("aria-label", el.getAttribute("aria-label")).style("height", "auto").style("overflow", "visible");
   const tip = d3.select(el).append("div").attr("class", "tip").attr("aria-hidden", "true");
   return {svg, tip};
 }
@@ -217,11 +222,11 @@ function arMap(el) {
   const html = key => { const r = M.get(key), nm = r ? r.label : key; return `<span class="th">${nm === "CABA" ? "Ciudad de Buenos Aires" : nm}</span>${r ? `<span class="tr">${I.u}<b>${I.fmt(r.v)}</b></span><span class="tr mut">Puesto ${ranked.indexOf(r.label) + 1} de ${I.rows.length}</span>` : `<span class="tr mut">Sin dato</span>`}`; };
   const g = svg.append("g");
   const ps = g.selectAll("path").data(GEO_AR.filter(p => provKey(p[0]) !== "CABA")).join("path").attr("class", "reg").attr("d", p => p[1])
-    .attr("fill", p => col(M.get(provKey(p[0]))?.v)).attr("tabindex", 0).attr("aria-label", p => { const r = M.get(provKey(p[0])); return `${r ? r.label : p[0]}: ${r ? I.fmt(r.v) : "sin dato"}`; });
+    .attr("fill", p => col(M.get(provKey(p[0]))?.v)).attr("tabindex", 0).attr("role", "img").attr("aria-label", p => { const r = M.get(provKey(p[0])); return `${r ? r.label : p[0]}: ${r ? I.fmt(r.v) : "sin dato"}`; });
   bindTip(ps.datum(p => provKey(p[0])), el, tip, html);
   const [cx, cy] = GEO_CABA_PT, c = M.get("CABA");
   svg.append("path").attr("class", "ann-line").attr("d", `M${cx},${cy}L${cx + 58},${cy - 34}`);
-  const cab = svg.append("circle").attr("class", "reg caba-pt").attr("cx", cx).attr("cy", cy).attr("r", 7).attr("fill", col(c?.v)).attr("tabindex", 0).attr("aria-label", `Ciudad de Buenos Aires: ${c ? I.fmt(c.v) : "sin dato"}`);
+  const cab = svg.append("circle").attr("class", "reg caba-pt").attr("cx", cx).attr("cy", cy).attr("r", 7).attr("fill", col(c?.v)).attr("tabindex", 0).attr("role", "img").attr("aria-label", `Ciudad de Buenos Aires: ${c ? I.fmt(c.v) : "sin dato"}`);
   bindTip(cab.datum("CABA"), el, tip, html);
   const t = svg.append("text").attr("class", "lbl").attr("x", cx + 62).attr("y", cy - 40);
   t.append("tspan").text("CABA");
@@ -235,13 +240,13 @@ function cabaMap(el) {
   const val = c => k === "zona" ? null : k === "alq" ? D.alqCom[c] : ZN[zonaDe(c)][k];
   const seq = k === "ipcf" ? d3.scaleSequential([900000, 1800000], d3.interpolateRgb("#E9E3F0", "#2F0163"))
     : k === "des" ? d3.scaleSequential([5, 9.5], d3.interpolateRgb("#F6E3D8", "#E2602F"))
-    : k === "alq" ? d3.scaleSequential([640000, 850000], d3.interpolateRgb("#EAF6FB", "#1E7FA6"))
+    : k === "alq" ? d3.scaleSequential([670000, 890000], d3.interpolateRgb("#EAF6FB", "#1E7FA6"))
     : d3.scaleDiverging([-7, 0, 3], t => t < .5 ? d3.interpolateRgb("#E2602F", "#F1EEE6")(t * 2) : d3.interpolateRgb("#F1EEE6", "#6C4C99")((t - .5) * 2));
   const col = c => k === "zona" ? ZN[zonaDe(c)].c : val(c) == null ? "#E6E2DA" : seq(val(c));
   const {svg, tip} = mapBase(el, "-4 -4 528 528");
   const html = c => `<span class="th">Comuna ${c}</span><span class="tr mut" style="white-space:normal;max-width:240px">${BARRIOS[c]}</span><span class="tr">Zona<b>${ZN[zonaDe(c)].n}</b></span>${k !== "zona" ? `<span class="tr">${CB_IND[k].t.split(",")[0]}<b>${I.fmt(val(c))}</b></span>` : ""}${FICHA[c] ? `<span class="tr mut" style="white-space:normal;max-width:240px;margin-top:4px">${FICHA[c]}</span>` : ""}`;
   const ps = svg.selectAll("path").data(GEO_CB).join("path").attr("class", "reg").attr("d", d => d[1]).attr("fill", d => col(d[0]))
-    .attr("tabindex", 0).attr("aria-label", d => `Comuna ${d[0]}, zona ${ZN[zonaDe(d[0])].n}${k !== "zona" ? ": " + I.fmt(val(d[0])) : ""}`);
+    .attr("tabindex", 0).attr("role", "img").attr("aria-label", d => `Comuna ${d[0]}, zona ${ZN[zonaDe(d[0])].n}${k !== "zona" ? ": " + I.fmt(val(d[0])) : ""}`);
   bindTip(ps.datum(d => d[0]), el, tip, html);
   svg.append("g").attr("pointer-events", "none").selectAll("text").data(GEO_CB).join("text").attr("class", "cm-n")
     .attr("x", d => d[2][0]).attr("y", d => d[2][1]).attr("dy", ".35em").attr("text-anchor", "middle")

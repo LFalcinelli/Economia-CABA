@@ -32,6 +32,11 @@ function base(el, height, m) {
   const tip = d3.select(el).append("div").attr("class", "tip").attr("aria-hidden", "true");
   return {svg, g, W, H, w: W - m.l - m.r, h: H - m.t - m.b, tip, narrow: W < 560};
 }
+// valores en texto para lectores de pantalla: el svg es role="img" y los tooltips solo responden al puntero
+function dataDesc(svg, items) {
+  let d = svg.select("desc"); if (d.empty()) d = svg.append("desc");
+  d.text((d.text() ? d.text() + " " : "") + "Datos: " + items.join("; ") + ".");
+}
 function showTip(tip, el, html, x, y) {
   tip.html(html).style("opacity", 1);
   const n = tip.node(), tw = n.offsetWidth, th = n.offsetHeight, W = el.clientWidth;
@@ -91,8 +96,9 @@ function rankChart(el, o) {
   const gaps = o.gapAfter != null ? 16 : 0;
   const m = {t: 4, r: 4, b: 6, l: labelW};
   const H = D.length * rowH + m.t + m.b + gaps;
-  const {g, w, h} = base(el, H, m);
+  const {svg, g, w, h} = base(el, H, m);
   const vf = o.fmt || spc0;
+  dataDesc(svg, D.map(d => `${d.label}: ${vf(d.v)}`));
   const vfont = "600 12.5px Montserrat, Arial, sans-serif";
   let lo = Math.min(0, d3.min(D, d => d.v)), hi = Math.max(0, d3.max(D, d => d.v));
   if (o.domain) [lo, hi] = o.domain;
@@ -123,7 +129,8 @@ function dotPlot(el, o) {
   const W0 = el.clientWidth, narrow = W0 < 520;
   const rowH = narrow ? 64 : 70;
   const m = {t: 30, r: 16, b: 8, l: 12};
-  const {g, w, h, tip} = base(el, o.data.length * rowH + 38, m);
+  const {svg, g, w, h, tip} = base(el, o.data.length * rowH + 38, m);
+  dataDesc(svg, o.data.map(d => `${d[0]}: Ciudad ${spc0(d[2])}, Nación ${spc0(d[1])}`));
   const x = d3.scaleLinear().domain(o.domain).range([0, w]);
   const ticks = o.ticks;
   g.append("g").attr("class", "gl").selectAll("line").data(ticks).join("line").attr("x1", d => Math.round(x(d)) + .5).attr("x2", d => Math.round(x(d)) + .5).attr("y1", 0).attr("y2", h);
@@ -211,11 +218,16 @@ function lineChart(el, o) {
   const W0 = el.clientWidth, narrow = W0 < 560, monthly = o.xTicks === "months";
   const m = Object.assign({t: 24, r: o.endLabels ? (narrow ? 70 : 104) : 20, b: monthly ? 50 : 34, l: 46}, o.m || {});
   const heightFn = o.height || (W => Math.max(280, Math.min(460, W * .46)));
-  const {g, w, h, tip} = base(el, heightFn, m);
+  const {svg, g, w, h, tip} = base(el, heightFn, m);
   const S = o.series.map(s => Object.assign({}, s, {
     pts: s.values.filter(v => v[1] != null).map(v => ({d: pd(v[0]), v: v[1]})),
     ext: (s.extend || []).map(v => ({d: pd(v[0]), v: v[1]}))
   }));
+  // las series largas tienen su tabla «Ver los datos»
+  if (S.every(s => s.pts.length <= 60)) {
+    const df = o.tipDate || mlab, vf = o.tipFmt || o.y.fmt;
+    dataDesc(svg, S.map(s => s.name + ": " + s.pts.concat(s.ext).map(p => `${df(p.d)} ${vf(p.v)}`).join(", ")));
+  }
   const all = S.flatMap(s => s.pts.concat(s.ext));
   const x = d3.scaleTime().domain(o.xDomain ? o.xDomain.map(pd) : d3.extent(all, p => p.d)).range([0, w]);
   const y = d3.scaleLinear().domain(o.y.domain).range([h, 0]);
@@ -246,12 +258,19 @@ function lineChart(el, o) {
   });
   const line = d3.line().curve(d3.curveMonotoneX).x(p => x(p.d)).y(p => y(p.v));
   const widthOf = s => s.w || (s.role === "hi" ? 3.6 : 2.8);
+  // el tramo que cruza un cambio de gobierno se parte en la fecha del cambio
+  const at = (t, a, b) => ({d: t, v: a.v + (b.v - a.v) * (t - a.d) / (b.d - a.d)});
   S.forEach(s => {
     const sw = widthOf(s);
     if (s.segs) {
       s.segs.forEach((sg, i) => {
         const lo = i ? pd(s.segs[i - 1].until) : null, hi = sg.until ? pd(sg.until) : null;
-        const part = s.pts.filter(p => (!lo || p.d >= lo) && (!hi || p.d <= hi));
+        const inside = s.pts.filter(p => (!lo || p.d >= lo) && (!hi || p.d <= hi)), part = inside.slice();
+        const before = lo ? s.pts.filter(p => p.d < lo).pop() : null, after = hi ? s.pts.find(p => p.d > hi) : null;
+        const nx = inside[0] || after;
+        if (before && nx && +nx.d !== +lo) part.unshift(at(lo, before, nx));
+        const pv = part[part.length - 1];
+        if (after && pv && +pv.d !== +hi) part.push(at(hi, pv, after));
         if (part.length > 1) g.append("path").attr("class", `ln s-${sg.role}`).attr("stroke-width", sw).attr("d", line(part));
       });
     } else g.append("path").attr("class", `ln s-${s.role}`).attr("stroke-width", sw).attr("d", line(s.pts)).style("stroke-dasharray", s.dash || null);
@@ -315,8 +334,9 @@ const govName = d => d < new Date(2003, 4, 25) ? "" : d < new Date(2015, 11, 10)
 function barChart(el, o) {
   const W0 = el.clientWidth, narrow = W0 < 560;
   const m = Object.assign({t: (o.bracket || o.shade) ? 62 : 26, r: 6, b: o.groups ? 50 : 30, l: o.axis ? 40 : 6}, o.m || {});
-  const {g, w, h, tip} = base(el, o.height || (W => Math.max(250, Math.min(400, W * .4))), m);
+  const {svg, g, w, h, tip} = base(el, o.height || (W => Math.max(250, Math.min(400, W * .4))), m);
   const D = o.data;
+  dataDesc(svg, D.map(d => `${o.tipLabel ? o.tipLabel(d) : d.label}: ${(o.tipFmt || o.vfmt || f0)(d.v, false)}`));
   const x = d3.scaleBand().domain(D.map((d, i) => i)).range([0, w]).paddingInner(o.pad != null ? o.pad : .26).paddingOuter(.08);
   const y = d3.scaleLinear().domain([0, o.max || d3.max(D, d => d.v) * 1.06]).range([h, 0]);
   const cx = i => x(i) + x.bandwidth() / 2;
@@ -370,7 +390,8 @@ function barChart(el, o) {
 function stackCols(el, o) {
   const W0 = el.clientWidth, narrow = W0 < 560;
   const m = {t: 10, r: 4, b: 50, l: 4};
-  const {g, w, h, tip} = base(el, W => Math.max(260, Math.min(380, W * .5)), m);
+  const {svg, g, w, h, tip} = base(el, W => Math.max(260, Math.min(380, W * .5)), m);
+  dataDesc(svg, o.data.map(d => `${d.q} trimestre de ${d.y}${d.prov ? " (provisorio)" : ""}: ${pc1(d.v)} en dólares`));
   const D = o.data, x = d3.scaleBand().domain(D.map((d, i) => i)).range([0, w]).paddingInner(.2).paddingOuter(.04);
   const y = d3.scaleLinear().domain([0, 100]).range([h, 0]);
   const cols = g.append("g");

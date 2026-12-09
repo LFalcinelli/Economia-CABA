@@ -16,6 +16,7 @@ a{color:inherit}
 img,svg{max-width:100%}
 .wrap{max-width:var(--wrap);margin:0 auto;padding-inline:var(--gut)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+a.sr:focus{position:fixed;top:12px;left:12px;z-index:100;width:auto;height:auto;clip:auto;padding:10px 16px;border-radius:4px;background:var(--lla-gold);color:var(--lla-purple);font-size:14px;font-weight:700;text-decoration:none}
 :focus-visible{outline:2px solid var(--lla-gold);outline-offset:3px;border-radius:2px}
 button{font:inherit;cursor:pointer}
 
@@ -55,6 +56,10 @@ button{font:inherit;cursor:pointer}
 @media (max-width:620px){
   .head-in{height:56px;gap:10px}.brand svg{width:64px}
   .tabs button{padding:7px 11px;font-size:12.5px}
+}
+@media (max-width:370px){
+  .head-in{padding-inline:14px;gap:8px}.brand svg{width:50px}
+  .tabs{padding:3px;gap:2px}.tabs button{padding:6px 9px;font-size:12px}
 }
 
 /* ---------- portada La reforma ---------- */

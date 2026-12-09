@@ -17,7 +17,7 @@ Los scripts comparten variables globales (`const` de nivel superior), así que *
 
 | Orden | Archivo | Qué tiene |
 |---|---|---|
-| 1 | `js/datos/series.js` | `SER`: series mensuales y trimestrales (inflación, riesgo país, alquiler, expensas, hipotecas) |
+| 1 | `js/datos/series.js` | `SER`: riesgo país hasta mayo de 2023, expensas e hipotecas trimestrales. Inflación, riesgo país desde junio de 2023 y alquiler real viven en `config-graficos.js` |
 | 2 | `js/datos/geo.js` | `GEO_AR` (provincias), `GEO_CABA_PT`, `GEO_CB` (comunas): trazados SVG ya proyectados |
 | 3 | `js/graficos.js` | Biblioteca: formato (`f0`, `f1`, `pc1`, `spc1`), `base`, `showTip`, `lineChart`, `barChart`, `rankChart`, `stackCols`, `treemapChart`, `dotPlot`, `streetChart` |
 | 4 | `js/datos/datos.js` | `D`: datos de rankings, barras y series anuales |
@@ -38,7 +38,7 @@ Los estilos están en `css/estilos.css`.
 
 1. En el HTML: `<div class="chart" data-chart="clave"></div>` dentro de una `<figure class="fig">` con `h3`, `.sub` y `.src`.
 2. En `js/config-graficos.js`: agregar `clave: el => lineChart(el, {...})` (o `barChart`, `rankChart`, `treemapChart`, `stackCols`) dentro de `CHARTS`.
-3. Tabla opcional: `<div data-table="clave"></div>` y una entrada en `TABLES`.
+3. Tabla opcional: `<div data-table="clave"></div>` y una entrada en `TABLES`. Las series de más de 60 puntos la necesitan: el resto lleva sus valores en el `desc` del svg para lectores de pantalla.
 4. Los gráficos se redibujan solos al cambiar el ancho y al mostrar un recorrido.
 
 ## Convenciones visuales (no cambiarlas sin pedido)
@@ -74,8 +74,8 @@ Los estilos están en `css/estilos.css`.
 
 ## Datos pendientes
 
-1. Superficie publicada en alquiler: reemplazar `D.m2` por la serie de IDECBA (`MI_DAS2_AX02.xlsx`).
-2. Ingreso per cápita familiar por comuna (IDECBA, 2008/2025): hoy los ingresos del mapa de comunas se muestran por zona.
-3. Patentamientos por provincia enero–agosto de 2026 (DNRPA): hoy `D.autos` y `D.motos` son enero–julio.
-4. Riesgo país al cierre de julio y agosto de 2026 (hoy 420, del documento de trabajo).
-5. Recaudación de AGIP deflactada: hoy la fuente es Centro CEPA.
+1. Ingreso per cápita familiar por comuna (IDECBA, 2008/2025): hoy los ingresos del mapa de comunas se muestran por zona.
+2. Recaudación de AGIP deflactada: hoy la fuente es Centro CEPA (no hay serie mensual oficial de Ingresos Brutos publicada).
+3. Nuevos deudores hipotecarios por provincia: el informe del BCRA del primer semestre de 2026 no trae el dato provincial; se usa el de 2025.
+
+`D.m2` ya coincide con `MI_DAS2_AX02.xlsx` de IDECBA. `D.autos` y `D.motos` salen de los CSV de inscripciones iniciales de DNRPA (datos.jus.gob.ar).
